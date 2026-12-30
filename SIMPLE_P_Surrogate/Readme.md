@@ -456,17 +456,17 @@ and for $k\ne0$,
 \min\left(1,\frac{1}{2\pi\rho\|k\|_\infty}\right).
 ```
 
-**Proof.** Substituting $e_k(x-y)=e_k(x)e^{-2\pi i k\cdot y}$ into the box average separates the coordinates. Define $\operatorname{sinc}(t)=\sin(t)/t$ with value one at zero. Then
+**Proof.** Substituting $e_k(x-y)=e_k(x)e^{-2\pi i k\cdot y}$ into the box average separates the coordinates. Define $\mathrm{sinc}(t)=\sin(t)/t$ with value one at zero. Then
 
 ```math
 \frac{S_\rho e_k(x)}{e_k(x)}
 =\prod_{j=1}^d\frac{1}{2\rho}\int_{-\rho}^{\rho}
  e^{-2\pi i k_j y}\,dy
-=\prod_{j=1}^d\operatorname{sinc}(2\pi\rho k_j)
+=\prod_{j=1}^d\mathrm{sinc}(2\pi\rho k_j)
 =\widehat s_\rho(k).
 ```
 
-Use $\operatorname{sinc}(t)=1-t^2/6+O(t^4)$. The quadratic terms sum to $-(2\pi\rho)^2\sum_j k_j^2/6$. Products of two quadratic terms are fourth order, proving the first estimate. For the second, choose $j_*$ with $|k_{j_*}|=\|k\|_\infty$. Bound every other factor by one and use $|\sin t|\le\min(|t|,1)$ on the remaining factor. This proves the bound.
+Use $\mathrm{sinc}(t)=1-t^2/6+O(t^4)$. The quadratic terms sum to $-(2\pi\rho)^2\sum_j k_j^2/6$. Products of two quadratic terms are fourth order, proving the first estimate. For the second, choose $j_*$ with $|k_{j_*}|=\|k\|_\infty$. Bound every other factor by one and use $|\sin t|\le\min(|t|,1)$ on the remaining factor. This proves the bound.
 
 The residual is quadratic near zero and approaches unit gain as $\rho\|k\|_\infty$ grows. The transition thus scales as $\|k\|\sim\rho^{-1}$ for a fixed direction and response criterion. A box has sidelobes, so a single sharp cutoff would misrepresent its response. Along a coordinate axis the continuous first zero of the average lies at $1/(2\rho)$, which may fall between sampled modes.
 
