@@ -361,4 +361,130 @@ Notably, HF-FNO already shows a substantial improvement over CFNO. This indicate
 Moreover, we also assessed each model in a practical engineering perspective. FNO, CFNO, HF-FNO and HF-CFNO were applied to estimate the flow field in the impeller of a main coolant pump in a lead-cooled fast reactor (LFR) at a certain speed and flow rate, where the high-frequency branches were set to `high_modes = 16`th order, other low frequency parts were `modes=8`th. To be fair, an additional FNO test is conducted at `modes=16`. By controlling the `width` of each layer (`depth=6` in all cases), all models were evaluated at a parametric scale around **1.5M**, and ran for 500 iteration at the same random seed. The results also suggest it's effective for Neural Operators introducing a individual HF gate to enhance the ability of representing highly non-linear target functions. For more details, please see in [500Epochs](https://github.com/LokimuKH19/Pump_Blade_Optimization_PINN_Framework/tree/main/SurrogateModels/500EpochConvergenceTests).
 
 ## Explanations
-See the Appendix Section in the paper. 
+
+The derivation below follows Eqs. (9)–(23) and Appendix A of *Frequency-Selective Spectral and Local High-Pass Enhancement for Physics-Informed Neural Operators in Nonlinear Flow-Field Reconstruction*. Consider one hidden field entering a kernel update. Which Fourier modes can the low-frequency branch act on directly? What changes when we add a spectral band or subtract a local average?
+
+### 1. Scope and notation (A.1–A.7)
+
+Write the three contributions to the kernel update as
+
+```math
+K v=\alpha K_L v+\beta_b K_B v+\beta_h K_H v.
+```
+
+Here $K_L$ is the backbone, $K_B$ the additional spectral bands and $K_H$ the local fluctuation branch. The scalar weights describe the simplified update in the paper. The preceding implementation also includes learned gates, channel fusion and a pointwise skip. In the notation above, the low part of $K_{MB}$ is grouped with the backbone and $K_B$ denotes only the added modes.
+
+For the proof, take a bias-free, translation-invariant linear kernel on the unit torus $\mathbb T^d$. Use $v\in L^2(\mathbb T^d;\mathbb C^{d_v})$, $k\in\mathbb Z^d$ and $e_k(x)=\exp(2\pi i k\cdot x)$. Orthogonality and Parseval's identity give
+
+```math
+\widehat v(k)=\int_{\mathbb T^d}v(x)\overline{e_k(x)}\,dx,\qquad
+v=\sum_k\widehat v(k)e_k,\qquad
+\|v\|_{L^2}^2=\sum_k\|\widehat v(k)\|_2^2.
+```
+
+For an index set $\Lambda$, let
+
+```math
+\Pi_\Lambda v=\sum_{k\in\Lambda}\widehat v(k)e_k,\qquad
+E_\Lambda(v)=\|\Pi_\Lambda v\|_{L^2}^2,\qquad
+\Pi_{\Lambda^c}=I-\Pi_\Lambda.
+```
+
+The exact Fourier support statements below apply to the Fourier part of CFNO. A truncated cosine expansion satisfies the corresponding projection identity in its own basis. A Fourier mode outside a Fourier mask can still project onto retained cosine modes. Pointwise skips can transmit it, and nonlinearities can mix modes. These distinctions matter when interpreting a full network ablation.
+
+### 2. Direct spectral support (A.8–A.16)
+
+The truncated Fourier kernel has response
+
+```math
+\widehat{K_Lv}(k)=\mathbf 1_{\Lambda_L}(k)R_L(k)\widehat v(k).
+```
+
+**Claim.** Its range lies in the retained modal subspace. An additional disjoint band supplies a direct trainable response to a mode outside that subspace whenever the corresponding matrix acts nontrivially on the input channel vector.
+
+**Proof.** The product of the complementary and retained masks is zero. Hence $\Pi_{\Lambda_L^c}K_L=0$. For $v=a e_k$ with $k\notin\Lambda_L$, orthogonality gives $K_Lv=0$. Now take $k\in\Lambda_B$, with $\Lambda_B\cap\Lambda_L=\varnothing$. Then
+
+```math
+(\alpha K_L+\beta_b K_B)(a e_k)
+=\beta_b R_B(k)a\,e_k.
+```
+
+This is nonzero if $\beta_b\ne0$ and $R_B(k)a\ne0$. More generally, Parseval gives
+
+```math
+E_{\Lambda_B}(\alpha K_Lv)=0,\qquad
+E_{\Lambda_B}((\alpha K_L+\beta_b K_B)v)
+=|\beta_b|^2\sum_{k\in\Lambda_B}\|R_B(k)\widehat v(k)\|_2^2.
+```
+
+In two dimensions, take disjoint low and higher intervals $L_j,B_j$ on each axis. The added regions are $B_1\times L_2$, $L_1\times B_2$ and $B_1\times B_2$. The first two retain variations that are rapid along one coordinate and slow along the other. The last resolves short scales along both axes. A shared endpoint is assigned once. This construction expands the support of the multiplier. Its energy still depends on the input and the learned weights.
+
+### 3. Response of the local branch (A.17–A.25)
+
+Let $S_\rho v=s_\rho*v$, where $s_\rho$ is nonnegative with unit integral. Apply a learned convolution $h$ to the local fluctuation. With $R_H(k)=\widehat h(k)$, the convolution theorem gives
+
+```math
+K_Hv=h*(I-S_\rho)v,\qquad
+\widehat{K_Hv}(k)=R_H(k)(1-\widehat s_\rho(k))\widehat v(k).
+```
+
+A constant is removed because $\widehat s_\rho(0)=1$. For a pure mode the output is $R_H(k)(1-\widehat s_\rho(k))a e_k$. Squaring its channel norm and summing yields
+
+```math
+E_\Lambda(\beta_h K_Hv)
+=|\beta_h|^2\sum_{k\in\Lambda}
+|1-\widehat s_\rho(k)|^2\|R_H(k)\widehat v(k)\|_2^2.
+```
+
+A pointwise channel map alone has the same matrix at every mode. Applied after mean subtraction, it acts on a scale-selective input. The subtraction supplies spatial selectivity even for a $1\times1$ map. The spectral backbone supplies long-range information that this residual attenuates.
+
+### 4. Theorem A.1 and proof (A.26–A.34)
+
+Take $0<\rho\le 1/2$ and the normalized periodic box $s_\rho=(2\rho)^{-d}\mathbf 1_{[-\rho,\rho]^d}$. For fixed dimension,
+
+```math
+1-\widehat s_\rho(k)
+=\frac{2\pi^2}{3}\rho^2\|k\|_2^2
++O(\rho^4\|k\|_2^4)
+\quad\text{as }\rho\|k\|_2\to0,
+```
+
+and for $k\ne0$,
+
+```math
+|\widehat s_\rho(k)|\le
+\min\left(1,\frac{1}{2\pi\rho\|k\|_\infty}\right).
+```
+
+**Proof.** Substituting $e_k(x-y)=e_k(x)e^{-2\pi i k\cdot y}$ into the box average separates the coordinates. Define $\operatorname{sinc}(t)=\sin(t)/t$ with value one at zero. Then
+
+```math
+\frac{S_\rho e_k(x)}{e_k(x)}
+=\prod_{j=1}^d\frac{1}{2\rho}\int_{-\rho}^{\rho}
+ e^{-2\pi i k_j y}\,dy
+=\prod_{j=1}^d\operatorname{sinc}(2\pi\rho k_j)
+=\widehat s_\rho(k).
+```
+
+Use $\operatorname{sinc}(t)=1-t^2/6+O(t^4)$. The quadratic terms sum to $-(2\pi\rho)^2\sum_j k_j^2/6$. Products of two quadratic terms are fourth order, proving the first estimate. For the second, choose $j_*$ with $|k_{j_*}|=\|k\|_\infty$. Bound every other factor by one and use $|\sin t|\le\min(|t|,1)$ on the remaining factor. This proves the bound.
+
+The residual is quadratic near zero and approaches unit gain as $\rho\|k\|_\infty$ grows. The transition thus scales as $\|k\|\sim\rho^{-1}$ for a fixed direction and response criterion. A box has sidelobes, so a single sharp cutoff would misrepresent its response. Along a coordinate axis the continuous first zero of the average lies at $1/(2\rho)$, which may fall between sampled modes.
+
+### 5. From the proof to the pump experiment
+
+On a periodic grid with $N$ samples and integer radius $r$, summing the geometric series gives the one-dimensional averaging factor
+
+```math
+A_r(k)=\frac{1}{2r+1}\sum_{j=-r}^{r}e^{-2\pi i kj/N}
+=\frac{\sin((2r+1)\pi k/N)}{(2r+1)\sin(\pi k/N)}.
+```
+
+Use the limiting value one at multiples of $N$. Tensor products give the periodic multidimensional result. The pump implementation pads the circumferential coordinate periodically and replicates the axial boundary. The periodic formula describes the interior stencil along the axial direction. Boundary rows use different weights.
+
+The [December experiment](https://github.com/LokimuKH19/Pump_Blade_Optimization_PINN_Framework/blob/main/SurrogateModels/Readme.md) tests where the local branch should spend its parameters. Variant A uses two dilations of a depthwise $3\times3$ filter on the fluctuation. Variant B shares a channel mapping across two inputs. Before the learned mapping these satisfy the exact identity
+
+```math
+(I-S_{r_1})v+(S_{r_1}-S_{r_2})v=(I-S_{r_2})v,\qquad r_1<r_2.
+```
+
+AB combines both constructions. The identity explains which scales are supplied to the learned map. Separate nonlinear mappings and learned mixing can change the sum. The comparison uses held-out rankings for head, whole-rotor efficiency and characteristic speed, followed by relative errors. Theorem A.1 establishes a filter response. The ranking experiment tests whether that response is useful for blade design.
